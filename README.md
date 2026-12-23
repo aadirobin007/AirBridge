@@ -1,17 +1,30 @@
-# airbridge
+# AirBridge
 
-A new Flutter project.
+**Cross-Device Connection and File Sharing App**
+
+AirBridge is a Flutter-based application designed to connect devices and enable seamless file sharing across platforms.
+
+## Features
+- Bluetooth Low Energy (BLE) device discovery.
+- Cross-platform support for Windows and Android.
+- Device identification through BLE.
+- Offline file-sharing architecture using a local network.
+
+## Supported Platforms
+- Windows
+- Android
+
+## Development
+
+Built using:
+- Flutter
+- Dart
+- Bluetooth Low Energy (BLE)
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+To learn more about Flutter development:
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
+- [Flutter Documentation](https://docs.flutter.dev/)
 - [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- [Flutter Learning Resources](https://docs.flutter.dev/reference/learning-resources)
