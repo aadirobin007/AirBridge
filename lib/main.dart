@@ -35,8 +35,17 @@ class AirBridgeApp extends StatelessWidget {
   }
 }
 
-class Dashboard extends StatelessWidget {
+class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
+
+  @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+enum AirBridgeMode { idle, send, receive }
+
+class _DashboardState extends State<Dashboard> {
+  AirBridgeMode _mode = AirBridgeMode.idle;
 
   void showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -105,10 +114,9 @@ class Dashboard extends StatelessWidget {
                                     description:
                                         'Share files with nearby devices.',
                                     color: const Color(0xFF7185FF),
-                                    onTap: () => showMessage(
-                                      context,
-                                      'File selection will be implemented next.',
-                                    ),
+                                    onTap: () => setState(() {
+                                      _mode = AirBridgeMode.send;
+                                    }),
                                   ),
                                 ),
                                 const SizedBox(width: 16),
@@ -119,10 +127,9 @@ class Dashboard extends StatelessWidget {
                                     description:
                                         'Accept incoming file transfers.',
                                     color: const Color(0xFF35C9A0),
-                                    onTap: () => showMessage(
-                                      context,
-                                      'Receiving mode will be implemented next.',
-                                    ),
+                                    onTap: () => setState(() {
+                                      _mode = AirBridgeMode.receive;
+                                    }),
                                   ),
                                 ),
                               ],
@@ -153,8 +160,59 @@ class Dashboard extends StatelessWidget {
 
                             const SizedBox(height: 15),
 
-                            const DeviceAdvertiserPanel(),
-                            const DevicePanel(),
+                            if (_mode != AirBridgeMode.idle) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _mode == AirBridgeMode.send
+                                          ? 'SEND MODE'
+                                          : 'RECEIVE MODE',
+                                      style: const TextStyle(
+                                        color: Color(0xFF8997FF),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => setState(() {
+                                      _mode = AirBridgeMode.idle;
+                                    }),
+                                    child: const Text('Exit mode'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            DeviceAdvertiserPanel(
+                              enabled: _mode == AirBridgeMode.receive,
+                            ),
+                            if (_mode == AirBridgeMode.send)
+                              const DevicePanel(enabled: true)
+                            else if (_mode == AirBridgeMode.receive)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 18),
+                                child: Text(
+                                  'Your device is discoverable. Keep AirBridge open while waiting for a sender.',
+                                  style: TextStyle(
+                                    color: Color(0xFF9299AA),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              )
+                            else
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                child: Text(
+                                  'Choose Send files or Receive files to discover nearby devices.',
+                                  style: TextStyle(
+                                    color: Color(0xFF9299AA),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
 
                             const SizedBox(height: 25),
 
@@ -371,7 +429,9 @@ class ActionCard extends StatelessWidget {
 }
 
 class DeviceAdvertiserPanel extends StatefulWidget {
-  const DeviceAdvertiserPanel({super.key});
+  final bool enabled;
+
+  const DeviceAdvertiserPanel({super.key, required this.enabled});
 
   @override
   State<DeviceAdvertiserPanel> createState() => _DeviceAdvertiserPanelState();
@@ -390,11 +450,38 @@ class _DeviceAdvertiserPanelState extends State<DeviceAdvertiserPanel> {
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.android);
 
-    if (isSupportedPlatform) {
+    if (!isSupportedPlatform) {
+      _status = 'BLE advertising is not enabled on this platform';
+    } else if (widget.enabled) {
       _startAdvertising();
     } else {
-      _status = 'BLE advertising is not enabled on this platform';
+      _status =
+          'Advertising is off. Select Receive files to become discoverable.';
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant DeviceAdvertiserPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled && !oldWidget.enabled) {
+      _startAdvertising();
+    } else if (!widget.enabled && oldWidget.enabled) {
+      _stopAdvertising();
+    }
+  }
+
+  Future<void> _stopAdvertising() async {
+    try {
+      await UniversalBlePeripheral.stopAdvertising();
+      await UniversalBlePeripheral.clearServices();
+    } catch (_) {
+      // The peripheral may already be stopped.
+    }
+    if (!mounted) return;
+    setState(() {
+      _isAdvertising = false;
+      _status = 'Advertising is off.';
+    });
   }
 
   Future<void> _startAdvertising() async {
@@ -476,10 +563,9 @@ class _DeviceAdvertiserPanelState extends State<DeviceAdvertiserPanel> {
   @override
   void dispose() {
     if (_isAdvertising) {
-      UniversalBlePeripheral.stopAdvertising();
-      UniversalBlePeripheral.clearServices();
+      unawaited(UniversalBlePeripheral.stopAdvertising());
+      unawaited(UniversalBlePeripheral.clearServices());
     }
-
     super.dispose();
   }
 
@@ -502,7 +588,9 @@ class _DeviceAdvertiserPanelState extends State<DeviceAdvertiserPanel> {
 }
 
 class DevicePanel extends StatefulWidget {
-  const DevicePanel({super.key});
+  final bool enabled;
+
+  const DevicePanel({super.key, required this.enabled});
 
   @override
   State<DevicePanel> createState() => _DevicePanelState();
@@ -533,6 +621,19 @@ class _DevicePanelState extends State<DevicePanel> {
         });
       },
     );
+    if (widget.enabled) {
+      _startScanning();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DevicePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled && !oldWidget.enabled) {
+      _startScanning();
+    } else if (!widget.enabled && oldWidget.enabled) {
+      _stopScanning();
+    }
   }
 
   void _onDeviceFound(BleDevice device) {
@@ -624,6 +725,16 @@ class _DevicePanelState extends State<DevicePanel> {
         });
       }
     } finally {
+      // Identity reading is only a short BLE session. Always release the GATT
+      // connection so the other device can advertise/connect again after a
+      // Send/Receive mode swap.
+      try {
+        await device.disconnect();
+      } catch (_) {
+        // The connection may already have been closed or may never have
+        // completed. Cleanup should not hide the original connection result.
+      }
+
       if (mounted) {
         setState(() => _connectingDeviceId = null);
       }
@@ -631,7 +742,7 @@ class _DevicePanelState extends State<DevicePanel> {
   }
 
   Future<void> _startScanning() async {
-    if (_isScanning || _isStarting) return;
+    if (!widget.enabled || _isScanning || _isStarting) return;
 
     setState(() {
       _isStarting = true;
@@ -740,7 +851,7 @@ class _DevicePanelState extends State<DevicePanel> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: (_isScanning || _isStarting)
+                  onPressed: (!widget.enabled || _isScanning || _isStarting)
                       ? null
                       : _startScanning,
                   icon: _isStarting
